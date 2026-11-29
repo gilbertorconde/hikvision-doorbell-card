@@ -388,8 +388,13 @@ class HikvisionDoorbellCard extends HTMLElement {
       if (s < 86400) return Math.floor(s / 3600) + 'h ago';
       return Math.floor(s / 86400) + 'd ago';
     };
-    const fmtClock = (ms) => new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-    const fmtDate = (ms) => new Date(ms).toLocaleDateString([], { month: 'short', day: 'numeric' });
+    // Follow the user's Home Assistant profile (language, 12/24-hour), not the browser.
+    const loc = this._hass?.locale || {};
+    const lang = loc.time_format === 'system' ? [] : (loc.language || this._hass?.language || []);
+    const clock = { hour: '2-digit', minute: '2-digit' };
+    if (loc.time_format === '24') clock.hourCycle = 'h23'; else if (loc.time_format === '12') clock.hour12 = true;
+    const fmtClock = (ms) => new Date(ms).toLocaleTimeString(lang, clock);
+    const fmtDate = (ms) => new Date(ms).toLocaleDateString(lang, { month: 'short', day: 'numeric' });
     const title = this._cfg.title;
     for (const r of this._rows) {
       const row = document.createElement('div'); row.className = 'row';
@@ -433,4 +438,4 @@ window.customCards.push({
   description: 'Fermax-style doorbell card for Hikvision video intercoms: live video, call controls, unlock, call history with thumbnails.'
 });
 
-console.info('%c hikvision-doorbell-card v1.2.0 ', 'color:#fff;background:#591;padding:1px 3px;border-radius:3px');
+console.info('%c hikvision-doorbell-card v1.2.1 ', 'color:#fff;background:#591;padding:1px 3px;border-radius:3px');
