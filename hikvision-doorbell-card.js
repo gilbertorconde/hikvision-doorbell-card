@@ -17,6 +17,60 @@ const TAG = 'hikvision-doorbell-card';
 const PLACEHOLDER = 'data:image/svg+xml;utf8,' + encodeURIComponent(
   '<svg xmlns="http://www.w3.org/2000/svg" width="54" height="38"><rect width="54" height="38" fill="#26262a"/><g fill="none" stroke="#55555c" stroke-width="1.6"><rect x="8" y="12" width="24" height="16" rx="2"/><path d="M32 17l9-4v12l-9-4z"/><circle cx="20" cy="20" r="3.4"/></g></svg>');
 
+// Back button for modals, the way Home Assistant does it for its own dialogs:
+// opening one adds a history entry and going back closes it. The entry's state
+// lists the modals open at that point, so a more-info dialog closing on top of
+// one leaves it open. window.__cardModals is shared with my other cards.
+const OPEN_MODALS = (window.__cardModals ??= new Set());
+const modalsIn = (state) => (Array.isArray(state?.cardModals) ? state.cardModals : []);
+let historySettled = Promise.resolve();   // resolves once a close()'s history.back() has landed
+
+function pushModal(onBack) {
+  const id = Math.random().toString(36).slice(2);
+  let open = true;
+  const release = () => {
+    open = false;
+    OPEN_MODALS.delete(id);
+    window.removeEventListener('popstate', onPop);
+  };
+  const onPop = (ev) => {
+    if (modalsIn(ev.state).includes(id)) return;
+    release();
+    onBack();
+  };
+  historySettled.then(() => {
+    if (!open) return;
+    const { dialog, opensDialog, ...state } = window.history.state || {};
+    OPEN_MODALS.add(id);
+    window.history.pushState({ ...state, cardModals: [...modalsIn(state), id] }, '');
+    window.addEventListener('popstate', onPop);
+  });
+  return {
+    close() {
+      if (!open) return;
+      release();
+      if (modalsIn(window.history.state).at(-1) !== id) return;
+      historySettled = new Promise((resolve) => {
+        window.addEventListener('popstate', () => setTimeout(resolve), { once: true });
+        setTimeout(resolve, 500);
+        window.history.back();
+      });
+    },
+  };
+}
+
+// An entry whose modal is gone (page reload, forward button, page left with
+// the modal open) would make one Back press do nothing: step over it.
+function skipStaleModalEntry() {
+  const id = modalsIn(window.history.state).at(-1);
+  if (!id || OPEN_MODALS.has(id)) return;
+  const { cardModals, ...state } = window.history.state;
+  window.history.replaceState(state, '');
+  window.history.back();
+}
+window.addEventListener('popstate', skipStaleModalEntry);
+skipStaleModalEntry();
+
 class HikvisionDoorbellCard extends HTMLElement {
   constructor() {
     super();
@@ -99,6 +153,8 @@ class HikvisionDoorbellCard extends HTMLElement {
 
   disconnectedCallback() {
     if (this._centerTimer) clearInterval(this._centerTimer);
+    // A dashboard redraw detaches and re-attaches the card in one go.
+    setTimeout(() => { if (!this.isConnected) this._closeZoom(); }, 0);
   }
 
   _isSilenced() {
@@ -182,8 +238,8 @@ class HikvisionDoorbellCard extends HTMLElement {
     this._lbImg = document.createElement('img');
     this._lbCap = document.createElement('div'); this._lbCap.className = 'cap';
     this._lb.appendChild(this._lbImg); this._lb.appendChild(this._lbCap);
-    this._lb.addEventListener('click', () => this._lb.classList.remove('open'));
-    this._lb.addEventListener('keydown', (e) => { if (e.key === 'Escape') this._lb.classList.remove('open'); });
+    this._lb.addEventListener('click', () => this._closeZoom());
+    this._lb.addEventListener('keydown', (e) => { if (e.key === 'Escape') this._closeZoom(); });
     this.shadowRoot.appendChild(this._lb);
     this.shadowRoot.appendChild(wrap);
 
@@ -373,6 +429,13 @@ class HikvisionDoorbellCard extends HTMLElement {
     this._lbImg.src = src;
     this._lbCap.textContent = label + ' \u00b7 click anywhere to close';
     this._lb.classList.add('open');
+    this._zoomModal ??= pushModal(() => this._closeZoom());
+  }
+
+  _closeZoom() {
+    this._lb?.classList.remove('open');
+    this._zoomModal?.close();
+    this._zoomModal = null;
   }
 
   _renderRows() {
@@ -438,4 +501,4 @@ window.customCards.push({
   description: 'Fermax-style doorbell card for Hikvision video intercoms: live video, call controls, unlock, call history with thumbnails.'
 });
 
-console.info('%c hikvision-doorbell-card v1.2.1 ', 'color:#fff;background:#591;padding:1px 3px;border-radius:3px');
+console.info('%c hikvision-doorbell-card v1.3.0 ', 'color:#fff;background:#591;padding:1px 3px;border-radius:3px');

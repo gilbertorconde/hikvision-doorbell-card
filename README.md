@@ -11,7 +11,7 @@ fully local — no Hik-Connect.
 - **Live video** from your Hikvision camera restreamed via **Frigate / go2rtc** (WebRTC, two-way audio).
 - **Big centered buttons** (video call + unlock), kept visible during a call — tap the lock mid-call to pulse the door relay.
 - **Ring controls**: while the doorbell rings, the talk button becomes **Answer** (green) next to **Reject** (red) and the lock. Answering starts two-way audio; reject and unlock end the ring so the indoor stations stop ringing.
-- **Call History** with per-ring **snapshot thumbnails** (click a thumbnail to zoom), answer/missed icons, relative timestamps.
+- **Call History** with per-ring **snapshot thumbnails** (click a thumbnail to zoom; Back closes it), answer/missed icons, relative timestamps.
 
 ## Prerequisites
 
